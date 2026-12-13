@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Butcher Vanity · 音乐播放器</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+
+    body {
+      min-height: 100vh;
+      background: #ffffff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+    }
+
+    .player { width: 100%; max-width: 520px; padding: 8px 0; }
+
+    .cover {
+      width: 220px; height: 220px; border-radius: 50%; overflow: hidden;
+      margin: 0 auto 28px; box-shadow: 0 12px 32px rgba(0,0,0,0.12); background: #f2f2f2;
+    }
+    .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cover.spinning { animation: spin 14s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .title { font-size: 1.5rem; font-weight: 600; color: #111; text-align: center; letter-spacing: 0.5px; }
+    .artist { font-size: 0.9rem; color: #999; text-align: center; margin-top: 6px; letter-spacing: 1px; text-transform: uppercase; }
+
+    .controls { margin-top: 32px; display: flex; flex-direction: column; gap: 14px; }
+
+    .play-btn {
+      display: block; width: 100%; padding: 12px 0; background: #fff;
+      border: 1.5px solid #111; border-radius: 4px; font-size: 0.95rem;
+      letter-spacing: 3px; color: #111; cursor: pointer; transition: background 0.2s, color 0.2s;
+    }
+    .play-btn:hover { background: #111; color: #fff; }
+    .play-btn:active { opacity: 0.85; }
+
+    .progress-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .time-row { display: flex; justify-content: space-between; font-size: 0.72rem; color: #999; letter-spacing: 0.5px; }
+    .bar-bg { width: 100%; height: 3px; background: #e8e8e8; border-radius: 2px; cursor: pointer; overflow: hidden; }
+    .bar-fill { width: 0%; height: 100%; background: #111; border-radius: 2px; transition: width 0.05s linear; }
+
+    .lyrics-wrap { margin-top: 40px; border-top: 1px solid #eee; padding-top: 28px; }
+    .lyrics-label { font-size: 0.7rem; letter-spacing: 4px; color: #bbb; text-align: center; margin-bottom: 18px; text-transform: uppercase; }
+    .lyrics-box {
+      height: 280px; overflow-y: auto; scroll-behavior: smooth; padding: 10px 8px;
+      mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%);
+    }
+    .lyrics-box::-webkit-scrollbar { width: 4px; }
+    .lyrics-box::-webkit-scrollbar-track { background: transparent; }
+    .lyrics-box::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+
+    .lyrics-list { list-style: none; display: flex; flex-direction: column; gap: 22px; padding: 40px 0; }
+
+    .lyrics-list li {
+      display: flex; flex-direction: column; gap: 4px; text-align: center;
+      transition: all 0.25s ease; opacity: 0.5;
+    }
+    .lyrics-list li .en {
+      font-size: 0.95rem; color: #888; line-height: 1.5;
+    }
+    .lyrics-list li .zh {
+      font-size: 0.8rem; color: #bbb; line-height: 1.5;
+    }
+
+    .lyrics-list li.active { opacity: 1; transform: scale(1.02); }
+    .lyrics-list li.active .en { color: #111; font-weight: 600; font-size: 1.05rem; }
+    .lyrics-list li.active .zh { color: #555; font-weight: 400; font-size: 0.85rem; }
+
+    .no-lyrics { text-align: center; color: #ccc; font-size: 0.85rem; padding: 40px 0; }
+  </style>
+</head>
+<body>
+
+<div class="player">
+  <div class="cover" id="cover">
+    <img src="Butcher Vanity.jpg" alt="封面">
+  </div>
+
+  <div class="title">Butcher Vanity</div>
+  <div class="artist">FLAVOR FOLEY</div>
+
+  <div class="controls">
+    <button class="play-btn" id="playBtn">播放</button>
+    <div class="progress-wrap">
+      <div class="time-row">
+        <span id="cur">0:00</span>
+        <span id="total">0:00</span>
+      </div>
+      <div class="bar-bg" id="barBg">
+        <div class="bar-fill" id="barFill"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="lyrics-wrap">
+    <div class="lyrics-label">歌词 / Lyrics</div>
+    <div class="lyrics-box" id="lyricsBox">
+      <ul class="lyrics-list" id="lyricsList"></ul>
+    </div>
+  </div>
+</div>
+
+<audio id="audio" src="" preload="auto" loop></audio>
+
+<script>
+(function() {
+  // ==================== 编辑区 ====================
+  const AUDIO_SRC = 'FLAVOR FOLEY - Butcher Vanity.mp3';
+
+  // 歌词：[秒数, '英文', '中文']
+  const LYRICS_DATA = [
+    [1.87,  "They say my hunger's a problem", "他们说我的饥饿感是个问题"],
+    [4.82,  "They tell me to curb my appetite", "他们告诉我要控制食欲"],
+    [8.64,  "They say I can't keep myself from trying", "他们说我根本没法控制自己"],
+    [11.60, "A bite of every plate in sight", "眼前看到什么菜肴都想要吃"],
+    [15.37, "They worship patience, a virtue", "他们崇拜耐心，一种美德"],
+    [18.08, "Oh, they tell me gluttony's a sin", "哦，他们告诉我贪欲是罪恶"],
+    [22.12, "But my desire, it's bottomless", "但是我的欲望，它是无底洞"],
+    [24.68, "I wanna slit your throat and eat till I get sick!", "我想要把你喉咙划了吃到我呕吐！"],
+    [28.16, "The slaughter's on, I'd love to see you come undone", "杀戮开始，我想要看到你肢解开来"],
+    [31.62, "Unsatisfied, until I've got you flayed alive", "无法满足，直到我生生剥开你的皮"],
+    [34.80, "So grab a plate, have a taste", "所以拿一个餐盘，尝尝味道"],
+    [38.20, "I'm still preying on a butcher's vein", "屠夫的灵魂驱使我继续狩猎"],
+    [52.54, "Perfectly portioned by a dagger", "被匕首完美分割成块"],
+    [54.64, "Serving the finest leftover dessert", "上一份最高级的残羹甜点"],
+    [59.32, "Why would I desecrate a carcass?", "我为何要亵渎一具遗骸？"],
+    [62.20, "Oh, why let the offal go to waste?", "哦，何必要将内脏浪费？"],
+    [65.26, "It's love that guides my cleaver with such tenderness", "是爱温柔地引导着我的切肉刀"],
+    [68.58, "A perfect strike to fix the horror on your face!", "完美一击，将你脸上的惊恐定格！"],
+    [72.18, "The slaughter's mine, blood and viscera divine", "属于我的屠杀，哦，血与脏腑神圣"],
+    [75.58, "Preserved and primed, each muscle divvied up to dine", "储存备办，每块肌肉分配好只为用餐"],
+    [78.80, "And in the high, 我存在 tasting 血淋淋的爱", "而在狂喜中，我存在，品尝血淋淋的爱"],
+    [82.17, "I'll devour all of you in time", "我会早晚将你吞食干净"],
+    [85.94, "Oh, your heart, aortic work of art", "哦，你的心脏，主动脉的艺术品"],
+    [89.34, "My love, my knife, to carve it out, your life", "我的爱，我的刀，切割出来，你的生命"],
+    [92.27, "So grab a plate, have a taste 这口味让我沉醉", "所以拿一个餐盘，尝尝味道，这口味让我沉醉"],
+    [95.67, "I'm still preying on a butcher's vein", "屠夫的灵魂驱使我继续狩猎"],
+    [99.88, "To snap the sinew, I want", "来折断筋肌，我想要"],
+    [103.26, "To not forgive you, you should be grateful that I won't waste a good meal", "不原谅你，但亲爱的，你应该心怀感激，因为我不会浪费美餐"],
+    [109.36, "That all my love's precision carves a cut to simply die for", "因为我所有的爱精准刻出了让人无悔死亡的伤口"],
+    [113.40, "To snap the sinew, I want", "来折断筋肌，我想要"],
+    [116.78, "To scar the tissue, I deify", "留下组织疤痕，将切成蝴蝶肉的你矫正"],
+    [123.16, "Oh, forget the fork and knife, I'll rip in hands and teeth and take a bite!", "神啊，去他妈的刀和叉，我上手去用牙齿撕扯大口咬下"],
+    [131.36, "The slaughter's on, I'd love to see you come undone", "杀戮开始，我想要看到你肢解开来"],
+    [134.78, "Unsatisfied, until I've got you flayed alive", "无法满足，直到我生生剥开你的皮"],
+    [137.90, "So grab a plate, have a taste! 这口味让我沉醉", "所以拿一个餐盘，尝尝味道！这口味让我沉醉"],
+    [141.32, "I'm still preying on a butcher's vein", "屠夫的灵魂驱使我继续狩猎"],
+    [144.72, "And now the slaughter's mine, get under the knife", "现在这是我的屠杀，亲爱的，爬向我的刀下"],
+    [148.24, "Your broken pride, a cut so perfect in its prime", "你破碎的自尊，最佳状态，完美砍下"],
+    [151.60, "为让我心醉的你", "为让我心醉的你"],
+    [154.84, "I'll be waiting, so impatiently", "我会等待，又是那么焦急"],
+    [158.20, "My love, my knife", "我的爱，我的刀"],
+    [161.60, "So grab a plate, have a taste 这口味让我沉醉", "所以拿一个餐盘，尝尝味道，这口味让我沉醉"],
+    [165.00, "I'm still preying on a butcher's vein", "屠夫的灵魂驱使我继续狩猎"],
+    [168.32, "Still praying, hopeless and in vain", "依然祈祷，无望又徒劳"]
+  ];
+  // ===============================================
+
+  const audio = document.getElementById('audio');
+  const playBtn = document.getElementById('playBtn');
+  const barBg = document.getElementById('barBg');
+  const barFill = document.getElementById('barFill');
+  const cur = document.getElementById('cur');
+  const total = document.getElementById('total');
+  const lyricsBox = document.getElementById('lyricsBox');
+  const lyricsList = document.getElementById('lyricsList');
+  const cover = document.getElementById('cover');
+
+  audio.src = AUDIO_SRC;
+  audio.loop = true;
+
+  let items = [];
+  let times = [];
+
+  function renderLyrics() {
+    lyricsList.innerHTML = '';
+    items = [];
+    times = [];
+    if (!LYRICS_DATA.length) {
+      const d = document.createElement('div');
+      d.className = 'no-lyrics';
+      d.textContent = '暂无歌词';
+      lyricsList.appendChild(d);
+      return;
+    }
+    const sorted = [...LYRICS_DATA].sort((a, b) => a[0] - b[0]);
+    times = sorted.map(i => i[0]);
+    sorted.forEach(([t, en, zh]) => {
+      const li = document.createElement('li');
+      const spanEn = document.createElement('span');
+      spanEn.className = 'en';
+      spanEn.textContent = en;
+      const spanZh = document.createElement('span');
+      spanZh.className = 'zh';
+      spanZh.textContent = zh;
+      li.appendChild(spanEn);
+      li.appendChild(spanZh);
+      lyricsList.appendChild(li);
+      items.push(li);
+    });
+  }
+  renderLyrics();
+
+  function fmt(s) {
+    if (isNaN(s) || s < 0) return '0:00';
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return m + ':' + String(sec).padStart(2, '0');
+  }
+
+  function updateProgress() {
+    if (audio.duration && !isNaN(audio.duration)) {
+      barFill.style.width = (audio.currentTime / audio.duration * 100) + '%';
+      cur.textContent = fmt(audio.currentTime);
+      total.textContent = fmt(audio.duration);
+    } else {
+      cur.textContent = fmt(audio.currentTime);
+    }
+  }
+
+  // 歌词同步 + 自动滚动
+  function syncLyrics() {
+    if (!items.length) return;
+    const t = audio.currentTime;
+    let idx = -1;
+    for (let i = 0; i < times.length; i++) {
+      if (t >= times[i]) idx = i;
+      else break;
+    }
+    // 移除所有 active
+    items.forEach(li => li.classList.remove('active'));
+    if (idx !== -1) {
+      const li = items[idx];
+      li.classList.add('active');
+      // 滚动到当前行居中
+      const boxRect = lyricsBox.getBoundingClientRect();
+      const liRect = li.getBoundingClientRect();
+      const offset = liRect.top - boxRect.top + lyricsBox.scrollTop;
+      const target = offset - lyricsBox.clientHeight / 2 + li.clientHeight / 2;
+      lyricsBox.scrollTo({ top: target, behavior: 'smooth' });
+    } else if (t < times[0] && items.length) {
+      // 还没到第一句歌词，滚回顶部
+      lyricsBox.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  // 进度条更新 & 歌词同步
+  audio.addEventListener('timeupdate', () => { updateProgress(); syncLyrics(); });
+  audio.addEventListener('loadedmetadata', () => {
+    updateProgress();
+    if (audio.duration && !isNaN(audio.duration)) total.textContent = fmt(audio.duration);
+    // 初始同步一次
+    syncLyrics();
+  });
+
+  playBtn.addEventListener('click', () => {
+    if (audio.paused) {
+      audio.play().catch(e => console.warn('播放失败:', e));
+    } else {
+      audio.pause();
+    }
+  });
+
+  audio.addEventListener('play', () => {
+    playBtn.textContent = '暂停';
+    cover.classList.add('spinning');
+  });
+  audio.addEventListener('pause', () => {
+    playBtn.textContent = '播放';
+    cover.classList.remove('spinning');
+  });
+
+  // 点击进度条跳转
+  barBg.addEventListener('click', (e) => {
+    const rect = barBg.getBoundingClientRect();
+    const p = (e.clientX - rect.left) / rect.width;
+    if (audio.duration && !isNaN(audio.duration)) {
+      audio.currentTime = p * audio.duration;
+      updateProgress();
+      syncLyrics();
+    }
+  });
+
+  audio.addEventListener('error', () => {
+    console.warn('音频加载失败，请检查文件名是否完全一致：FLAVOR FOLEY - Butcher Vanity.mp3');
+    total.textContent = '--:--';
+  });
+
+  // 防止某些浏览器duration延迟加载，每秒检查一次总时长
+  setInterval(() => {
+    if (audio.duration && !isNaN(audio.duration) && total.textContent === '0:00') {
+      total.textContent = fmt(audio.duration);
+    }
+  }, 1000);
+
+  // 可选：如果封面图片加载失败，显示占位背景（此处无需额外处理，样式已有背景色）
+})();
+</script>
+</body>
+</html>
