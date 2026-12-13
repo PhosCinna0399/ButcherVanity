@@ -277,9 +277,9 @@
       spanZh.textContent = zh;
       li.appendChild(spanEn);
       li.appendChild(spanZh);
-      // 双击歌词跳转（提前 0.5 秒）
+      // 双击歌词跳转（提前 0.1 秒）
       li.addEventListener('dblclick', () => {
-        const jumpTime = Math.max(0, t - 0.5);
+        const jumpTime = Math.max(0, t - 0.1);
         audio.currentTime = jumpTime;
         if (audio.paused) {
           audio.play().catch(e => console.warn('播放失败:', e));
